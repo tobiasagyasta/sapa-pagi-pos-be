@@ -5,13 +5,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In, Repository } from 'typeorm';
+import { Between, DataSource, EntityManager, In, Repository } from 'typeorm';
 import { JwtUser } from '../auth/types/jwt-user.type';
 import { OrderStatus } from '../common/enums/order-status.enum';
 import { UserRole } from '../common/enums/user-role.enum';
 import { Menu } from '../menus/menu.entity';
 import { Settings } from '../settings/settings.entity';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { FindOrdersQueryDto } from './dto/find-orders-query.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { OrderItem } from './order-item.entity';
 import { Order } from './order.entity';
@@ -96,20 +97,55 @@ export class OrdersService {
     return { message: 'Order created', data: order };
   }
 
-  async findAll(user: JwtUser) {
-    const orders = await this.ordersRepository.find({
-      where: user.role === UserRole.ADMIN ? {} : { cashierId: user.id },
-      relations: { items: true },
+  async findAll(user: JwtUser, query: FindOrdersQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const where: Record<string, unknown> =
+      user.role === UserRole.ADMIN ? {} : { cashierId: user.id };
+
+    if (query.createdAt) {
+      const startDate = new Date(query.createdAt);
+      const endDate = new Date(startDate);
+      endDate.setDate(endDate.getDate() + 1);
+      where.createdAt = Between(startDate, endDate);
+    }
+
+    const [orders, total] = await this.ordersRepository.findAndCount({
+      where,
+      select: {
+        cashier: {
+          id: true,
+          name: true,
+        },
+      },
+      relations: { items: true, cashier: true },
       order: { createdAt: 'DESC' },
+      skip: (page - 1) * limit,
+      take: limit,
     });
 
-    return { message: 'Orders retrieved', data: orders };
+    return {
+      message: 'Orders retrieved',
+      data: orders.map((order) => this.toOrderResponse(order)),
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
   }
 
   async findOne(id: string, user: JwtUser) {
     const order = await this.ordersRepository.findOne({
       where: { id },
-      relations: { items: true },
+      select: {
+        cashier: {
+          id: true,
+          name: true,
+        },
+      },
+      relations: { items: true, cashier: true },
     });
 
     if (!order) {
@@ -120,7 +156,7 @@ export class OrdersService {
       throw new ForbiddenException('You cannot access this order');
     }
 
-    return { message: 'Order retrieved', data: order };
+    return { message: 'Order retrieved', data: this.toOrderResponse(order) };
   }
 
   async updateStatus(
@@ -139,7 +175,9 @@ export class OrdersService {
     }
 
     if (order.status !== OrderStatus.PENDING) {
-      throw new BadRequestException('Only pending orders can be updated');
+      throw new BadRequestException(
+        'Hanya order status : PENDING yang bisa di update',
+      );
     }
 
     if (
@@ -177,5 +215,10 @@ export class OrdersService {
     return `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)
       .toString()
       .padStart(3, '0')}`;
+  }
+
+  private toOrderResponse(order: Order) {
+    const { cashierId, ...orderResponse } = order;
+    return orderResponse;
   }
 }

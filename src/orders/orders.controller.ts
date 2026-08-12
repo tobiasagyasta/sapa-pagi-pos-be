@@ -5,6 +5,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -15,6 +16,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { FindOrdersQueryDto } from './dto/find-orders-query.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { OrdersService } from './orders.service';
 
@@ -38,8 +40,11 @@ export class OrdersController {
   @Get()
   @Roles(UserRole.ADMIN, UserRole.CASHIER)
   @ApiOperation({ summary: 'List orders' })
-  findAll(@CurrentUser() user: JwtUser) {
-    return this.ordersService.findAll(user);
+  findAll(
+    @CurrentUser() user: JwtUser,
+    @Query() query: FindOrdersQueryDto,
+  ) {
+    return this.ordersService.findAll(user, query);
   }
 
   @Get(':id')
