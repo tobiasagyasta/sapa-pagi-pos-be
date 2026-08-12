@@ -123,11 +123,32 @@ export class OrdersService {
     return { message: 'Order retrieved', data: order };
   }
 
-  async updateStatus(id: string, updateOrderStatusDto: UpdateOrderStatusDto) {
+  async updateStatus(
+    id: string,
+    updateOrderStatusDto: UpdateOrderStatusDto,
+    user: JwtUser,
+  ) {
     const order = await this.ordersRepository.findOne({ where: { id } });
 
     if (!order) {
       throw new NotFoundException(`Order with id "${id}" was not found`);
+    }
+
+    if (user.role !== UserRole.ADMIN && order.cashierId !== user.id) {
+      throw new ForbiddenException('You cannot update this order');
+    }
+
+    if (order.status !== OrderStatus.PENDING) {
+      throw new BadRequestException('Only pending orders can be updated');
+    }
+
+    if (
+      updateOrderStatusDto.status !== OrderStatus.COMPLETED &&
+      updateOrderStatusDto.status !== OrderStatus.CANCELLED
+    ) {
+      throw new BadRequestException(
+        'Order status can only be updated to completed or cancelled',
+      );
     }
 
     order.status = updateOrderStatusDto.status;
