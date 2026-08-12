@@ -1,0 +1,81 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { CategoriesService } from '../categories/categories.service';
+import { CreateMenuDto } from './dto/create-menu.dto';
+import { UpdateMenuDto } from './dto/update-menu.dto';
+import { Menu } from './menu.entity';
+
+@Injectable()
+export class MenusService {
+  constructor(
+    @InjectRepository(Menu)
+    private readonly menusRepository: Repository<Menu>,
+    private readonly categoriesService: CategoriesService,
+  ) {}
+
+  async create(createMenuDto: CreateMenuDto) {
+    await this.categoriesService.findOneEntity(createMenuDto.categoryId);
+    const menu = await this.menusRepository.save(
+      this.menusRepository.create({
+        ...createMenuDto,
+        description: createMenuDto.description ?? null,
+        imageUrl: createMenuDto.imageUrl ?? null,
+        isAvailable: createMenuDto.isAvailable ?? true,
+      }),
+    );
+
+    return { message: 'Menu created', data: menu };
+  }
+
+  async findAll() {
+    const menus = await this.menusRepository.find({ order: { name: 'ASC' } });
+    return { message: 'Menus retrieved', data: menus };
+  }
+
+  async findOne(id: string) {
+    const menu = await this.findOneEntity(id);
+    return { message: 'Menu retrieved', data: menu };
+  }
+
+  async findOneEntity(id: string): Promise<Menu> {
+    const menu = await this.menusRepository.findOne({ where: { id } });
+
+    if (!menu) {
+      throw new NotFoundException(`Menu with id "${id}" was not found`);
+    }
+
+    return menu;
+  }
+
+  async update(id: string, updateMenuDto: UpdateMenuDto) {
+    const menu = await this.findOneEntity(id);
+
+    if (updateMenuDto.categoryId) {
+      await this.categoriesService.findOneEntity(updateMenuDto.categoryId);
+      menu.categoryId = updateMenuDto.categoryId;
+    }
+
+    if (updateMenuDto.name !== undefined) menu.name = updateMenuDto.name;
+    if (updateMenuDto.description !== undefined) {
+      menu.description = updateMenuDto.description ?? null;
+    }
+    if (updateMenuDto.price !== undefined) menu.price = updateMenuDto.price;
+    if (updateMenuDto.imageUrl !== undefined) {
+      menu.imageUrl = updateMenuDto.imageUrl ?? null;
+    }
+    if (updateMenuDto.isAvailable !== undefined) {
+      menu.isAvailable = updateMenuDto.isAvailable;
+    }
+
+    const savedMenu = await this.menusRepository.save(menu);
+    return { message: 'Menu updated', data: savedMenu };
+  }
+
+  async remove(id: string) {
+    const menu = await this.findOneEntity(id);
+    await this.menusRepository.softRemove(menu);
+
+    return { message: 'Menu deleted', data: { id } };
+  }
+}
