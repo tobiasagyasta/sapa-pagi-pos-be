@@ -5,16 +5,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Between, DataSource, EntityManager, In, Repository } from 'typeorm';
+import { Between, DataSource, Repository } from 'typeorm';
 import { JwtUser } from '../auth/types/jwt-user.type';
 import { OrderStatus } from '../common/enums/order-status.enum';
 import { UserRole } from '../common/enums/user-role.enum';
-import { Menu } from '../menus/menu.entity';
-import { Settings } from '../settings/settings.entity';
+import { CREATE_ORDER_SQL } from './create-order.sql';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { FindOrdersQueryDto } from './dto/find-orders-query.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
-import { OrderItem } from './order-item.entity';
 import { Order } from './order.entity';
 
 @Injectable()
@@ -26,73 +24,27 @@ export class OrdersService {
   ) {}
 
   async create(createOrderDto: CreateOrderDto, cashier: JwtUser) {
-    const order = await this.dataSource.transaction(async (manager) => {
-      const menuIds = [
-        ...new Set(createOrderDto.items.map((item) => item.menuId)),
-      ];
-      const menus = await manager.getRepository(Menu).find({
-        where: { id: In(menuIds) },
-        withDeleted: false,
-      });
-      const menuById = new Map(menus.map((menu) => [menu.id, menu]));
-
-      if (menuById.size !== menuIds.length) {
-        throw new BadRequestException('One or more menu items were not found');
-      }
-
-      const unavailableMenu = menus.find((menu) => !menu.isAvailable);
-
-      if (unavailableMenu) {
-        throw new BadRequestException(
-          `Menu "${unavailableMenu.name}" is not available`,
-        );
-      }
-
-      const settings = await this.getSettings(manager);
-      const subtotal = createOrderDto.items.reduce((sum, item) => {
-        const menu = menuById.get(item.menuId)!;
-        return sum + menu.price * item.quantity;
-      }, 0);
-      const taxPercentageSnapshot = settings.taxEnabled
-        ? settings.taxPercentage
-        : 0;
-      const taxAmount = settings.taxEnabled
-        ? Math.round((subtotal * settings.taxPercentage) / 100)
-        : 0;
-      const total = subtotal + taxAmount;
-
-      const savedOrder = await manager.getRepository(Order).save(
-        manager.getRepository(Order).create({
-          orderNumber: this.generateOrderNumber(),
-          cashierId: cashier.id,
-          subtotal,
-          taxAmount,
-          taxPercentageSnapshot,
-          total,
-          status: OrderStatus.PENDING,
-        }),
-      );
-
-      const orderItems = createOrderDto.items.map((item) => {
-        const menu = menuById.get(item.menuId)!;
-        return manager.getRepository(OrderItem).create({
-          orderId: savedOrder.id,
-          menuId: menu.id,
-          menuNameSnapshot: menu.name,
-          priceSnapshot: menu.price,
-          quantity: item.quantity,
-          subtotal: menu.price * item.quantity,
-          notes: item.notes || null,
-        });
-      });
-
-      await manager.getRepository(OrderItem).save(orderItems);
-
-      return manager.getRepository(Order).findOneOrFail({
-        where: { id: savedOrder.id },
-        relations: { items: true },
-      });
-    });
+    const lines = createOrderDto.items.map(
+      ({ menuId, quantity, notes }, position) => ({
+        menuId,
+        quantity,
+        notes,
+        position,
+      }),
+    );
+    const [{ missing, unavailable, ...order }] = await this.dataSource.query<
+      (Order & { missing: boolean; unavailable: string | null })[]
+    >(CREATE_ORDER_SQL, [
+      JSON.stringify(lines),
+      this.generateOrderNumber(),
+      cashier.id,
+    ]);
+    if (missing) {
+      throw new BadRequestException('One or more menu items were not found');
+    }
+    if (unavailable !== null) {
+      throw new BadRequestException(`Menu "${unavailable}" is not available`);
+    }
 
     return { message: 'Order created', data: order };
   }
@@ -164,7 +116,35 @@ export class OrdersService {
     updateOrderStatusDto: UpdateOrderStatusDto,
     user: JwtUser,
   ) {
-    const order = await this.ordersRepository.findOne({ where: { id } });
+    const { status } = updateOrderStatusDto;
+    if (status === OrderStatus.COMPLETED || status === OrderStatus.CANCELLED) {
+      // RETURNING yields raw database keys; preserve the entity's API field names.
+      const returning = this.ordersRepository.metadata.columns
+        .map((column) => `"${column.databaseName}" AS "${column.propertyName}"`)
+        .join(', ');
+      const result = await this.ordersRepository
+        .createQueryBuilder()
+        .update(Order)
+        .set({ status })
+        .where({
+          id,
+          status: OrderStatus.PENDING,
+          ...(user.role === UserRole.ADMIN ? {} : { cashierId: user.id }),
+        })
+        .returning(returning)
+        .execute();
+
+      const [updated] = result.raw as Order[];
+      if (updated) {
+        return { message: 'Order status updated', data: updated };
+      }
+    }
+
+    // Only failed transitions need a lookup to distinguish 404, 403 and 400.
+    const order = await this.ordersRepository.findOne({
+      where: { id },
+      select: { cashierId: true, status: true },
+    });
 
     if (!order) {
       throw new NotFoundException(`Order with id "${id}" was not found`);
@@ -180,34 +160,8 @@ export class OrdersService {
       );
     }
 
-    if (
-      updateOrderStatusDto.status !== OrderStatus.COMPLETED &&
-      updateOrderStatusDto.status !== OrderStatus.CANCELLED
-    ) {
-      throw new BadRequestException(
-        'Order status can only be updated to completed or cancelled',
-      );
-    }
-
-    order.status = updateOrderStatusDto.status;
-
-    const savedOrder = await this.ordersRepository.save(order);
-    return { message: 'Order status updated', data: savedOrder };
-  }
-
-  private async getSettings(manager: EntityManager): Promise<Settings> {
-    const settingsRepository = manager.getRepository(Settings);
-    const existingSettings = await settingsRepository.findOne({
-      where: {},
-      order: { updatedAt: 'DESC' },
-    });
-
-    if (existingSettings) {
-      return existingSettings;
-    }
-
-    return settingsRepository.save(
-      settingsRepository.create({ taxEnabled: true, taxPercentage: 11 }),
+    throw new BadRequestException(
+      'Order status can only be updated to completed or cancelled',
     );
   }
 
