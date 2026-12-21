@@ -3,17 +3,19 @@ import { randomUUID } from 'crypto';
 import { MigrationInterface, QueryRunner } from 'typeorm';
 import { UserRole } from '../../common/enums/user-role.enum';
 
-const masterAdminEmail = (
-  process.env.MASTER_ADMIN_EMAIL ?? 'admin@sapapagi.net'
-).toLowerCase();
-const masterAdminName = process.env.MASTER_ADMIN_NAME ?? 'Master Admin';
-const masterAdminPassword = process.env.MASTER_ADMIN_PASSWORD ?? 'ChangeMe123!';
-const bcryptRounds = Number(process.env.BCRYPT_ROUNDS ?? 10);
-
 export class SeedMasterAdmin1789710000000 implements MigrationInterface {
   name = 'SeedMasterAdmin1789710000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    const masterAdminEmail = process.env.MASTER_ADMIN_EMAIL?.trim().toLowerCase();
+    const masterAdminPassword = process.env.MASTER_ADMIN_PASSWORD;
+    if (!masterAdminEmail || !masterAdminPassword) {
+      throw new Error(
+        'MASTER_ADMIN_EMAIL and MASTER_ADMIN_PASSWORD are required to run the admin seed migration',
+      );
+    }
+    const masterAdminName = process.env.MASTER_ADMIN_NAME ?? 'Master Admin';
+    const bcryptRounds = Number(process.env.BCRYPT_ROUNDS ?? 10);
     const passwordHash = await bcrypt.hash(masterAdminPassword, bcryptRounds);
 
     await queryRunner.query(
@@ -48,6 +50,10 @@ export class SeedMasterAdmin1789710000000 implements MigrationInterface {
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
+    const masterAdminEmail = process.env.MASTER_ADMIN_EMAIL?.trim().toLowerCase();
+    if (!masterAdminEmail) {
+      throw new Error('MASTER_ADMIN_EMAIL is required to revert the admin seed migration');
+    }
     await queryRunner.query('DELETE FROM users WHERE email = $1', [
       masterAdminEmail,
     ]);

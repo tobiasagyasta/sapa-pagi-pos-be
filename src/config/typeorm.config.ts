@@ -23,7 +23,7 @@ export const dataSourceOptions: DataSourceOptions = {
   database: process.env.DATABASE_NAME ?? process.env.DB_DATABASE ?? 'sapa-pagi',
   entities: [__dirname + '/../**/*.entity{.ts,.js}'],
   migrations: [__dirname + '/../database/migrations/*{.ts,.js}'],
-  synchronize: parseBoolean(process.env.DB_SYNCHRONIZE, true),
+  synchronize: parseBoolean(process.env.DB_SYNCHRONIZE, false),
 };
 
 export const typeOrmModuleOptions: TypeOrmModuleOptions = {

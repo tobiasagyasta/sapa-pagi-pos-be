@@ -5,6 +5,7 @@ import { CategoriesService } from '../categories/categories.service';
 import { CreateMenuDto } from './dto/create-menu.dto';
 import { UpdateMenuDto } from './dto/update-menu.dto';
 import { Menu } from './menu.entity';
+import { MenuImagesService } from './menu-images.service';
 
 @Injectable()
 export class MenusService {
@@ -12,7 +13,15 @@ export class MenusService {
     @InjectRepository(Menu)
     private readonly menusRepository: Repository<Menu>,
     private readonly categoriesService: CategoriesService,
+    private readonly menuImagesService: MenuImagesService,
   ) {}
+
+  private async withImageUrl(menu: Menu): Promise<Menu> {
+    return {
+      ...menu,
+      imageUrl: await this.menuImagesService.signedImageUrl(menu.imageUrl),
+    };
+  }
 
   async create(createMenuDto: CreateMenuDto) {
     await this.categoriesService.findOneEntity(createMenuDto.categoryId);
@@ -25,17 +34,20 @@ export class MenusService {
       }),
     );
 
-    return { message: 'Menu created', data: menu };
+    return { message: 'Menu created', data: await this.withImageUrl(menu) };
   }
 
   async findAll() {
     const menus = await this.menusRepository.find({ order: { name: 'ASC' } });
-    return { message: 'Menus retrieved', data: menus };
+    return {
+      message: 'Menus retrieved',
+      data: await Promise.all(menus.map((menu) => this.withImageUrl(menu))),
+    };
   }
 
   async findOne(id: string) {
     const menu = await this.findOneEntity(id);
-    return { message: 'Menu retrieved', data: menu };
+    return { message: 'Menu retrieved', data: await this.withImageUrl(menu) };
   }
 
   async findOneEntity(id: string): Promise<Menu> {
@@ -69,7 +81,20 @@ export class MenusService {
     }
 
     const savedMenu = await this.menusRepository.save(menu);
-    return { message: 'Menu updated', data: savedMenu };
+    return {
+      message: 'Menu updated',
+      data: await this.withImageUrl(savedMenu),
+    };
+  }
+
+  async uploadImage(id: string, file: { buffer: Buffer; mimetype: string }) {
+    const menu = await this.findOneEntity(id);
+    menu.imageUrl = await this.menuImagesService.upload(file);
+    const savedMenu = await this.menusRepository.save(menu);
+    return {
+      message: 'Menu image uploaded',
+      data: await this.withImageUrl(savedMenu),
+    };
   }
 
   async remove(id: string) {

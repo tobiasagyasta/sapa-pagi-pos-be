@@ -58,7 +58,8 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 # Scripts
 
-scripts
+scripts/*
+!scripts/seed-master-admin.ts
 
 # Docs
 
