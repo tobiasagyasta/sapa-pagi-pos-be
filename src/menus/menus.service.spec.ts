@@ -18,6 +18,7 @@ describe('MenusService.findAll', () => {
   it.each([
     [{}, 0],
     [{ page: 3 }, 10],
+    [{ page: 2, categoryId: 'd88d55fc-0c2f-48da-9c18-6732a6378db6' }, 5],
   ])('fetches five menus for page query %j', async (query, skip) => {
     const menus = [{ id: 'one', imageUrl: 'menu-images/one.jpg' }];
     findAndCount.mockResolvedValue([menus, 12]);
@@ -25,6 +26,9 @@ describe('MenusService.findAll', () => {
     const response = await service.findAll(query);
 
     expect(findAndCount).toHaveBeenCalledWith({
+      ...('categoryId' in query
+        ? { where: { categoryId: query.categoryId } }
+        : {}),
       order: { name: 'ASC', id: 'ASC' },
       skip,
       take: 5,

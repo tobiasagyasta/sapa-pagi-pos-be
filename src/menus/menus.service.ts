@@ -42,6 +42,7 @@ export class MenusService {
     const page = query.page ?? 1;
     const limit = 5;
     const [menus, total] = await this.menusRepository.findAndCount({
+      ...(query.categoryId ? { where: { categoryId: query.categoryId } } : {}),
       order: { name: 'ASC', id: 'ASC' },
       skip: (page - 1) * limit,
       take: limit,
