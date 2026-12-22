@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { ILike, Repository } from 'typeorm';
 import { CategoriesService } from '../categories/categories.service';
 import { CreateMenuDto } from './dto/create-menu.dto';
 import { FindMenusQueryDto } from './dto/find-menus-query.dto';
@@ -41,8 +41,17 @@ export class MenusService {
   async findAll(query: FindMenusQueryDto) {
     const page = query.page ?? 1;
     const limit = 5;
+    const search = query.search?.trim();
+    const namePattern = search?.replace(/[\\%_]/g, '\\$&');
     const [menus, total] = await this.menusRepository.findAndCount({
-      ...(query.categoryId ? { where: { categoryId: query.categoryId } } : {}),
+      ...(query.categoryId || search
+        ? {
+            where: {
+              ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+              ...(namePattern ? { name: ILike(`%${namePattern}%`) } : {}),
+            },
+          }
+        : {}),
       order: { name: 'ASC', id: 'ASC' },
       skip: (page - 1) * limit,
       take: limit,

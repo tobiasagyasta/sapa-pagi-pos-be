@@ -1,6 +1,14 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsUUID, Min } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import { trimString } from '../../common/transformers/string.transformers';
 
 export class FindMenusQueryDto {
   @ApiPropertyOptional({ example: 1, minimum: 1 })
@@ -17,4 +25,14 @@ export class FindMenusQueryDto {
   @IsOptional()
   @IsUUID()
   categoryId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Case-insensitive search by menu name',
+    example: 'coffee',
+  })
+  @Transform(trimString)
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  search?: string;
 }
