@@ -88,6 +88,17 @@ export class OrdersService {
     };
   }
 
+  async countPending(user: JwtUser) {
+    const count = await this.ordersRepository.count({
+      where: {
+        status: OrderStatus.PENDING,
+        ...(user.role === UserRole.ADMIN ? {} : { cashierId: user.id }),
+      },
+    });
+
+    return { message: 'Pending orders counted', data: { count } };
+  }
+
   async findOne(id: string, user: JwtUser) {
     const order = await this.ordersRepository.findOne({
       where: { id },

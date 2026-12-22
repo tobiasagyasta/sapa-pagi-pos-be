@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { Observable, map } from 'rxjs';
 
-type ServiceResponse<T> = { message?: string; data?: T };
+type ServiceResponse<T> = { message?: string; data?: T; meta?: unknown };
 
 @Injectable()
 export class ApiResponseInterceptor<T> implements NestInterceptor<
@@ -15,7 +15,12 @@ export class ApiResponseInterceptor<T> implements NestInterceptor<
   intercept(
     _context: ExecutionContext,
     next: CallHandler<T | ServiceResponse<T>>,
-  ): Observable<{ success: true; message: string; data: T | null }> {
+  ): Observable<{
+    success: true;
+    message: string;
+    data: T | null;
+    meta?: unknown;
+  }> {
     return next.handle().pipe(
       map((value) => {
         if (
@@ -28,6 +33,7 @@ export class ApiResponseInterceptor<T> implements NestInterceptor<
             success: true as const,
             message: response.message ?? 'Success',
             data: response.data ?? null,
+            ...('meta' in response ? { meta: response.meta } : {}),
           };
         }
 

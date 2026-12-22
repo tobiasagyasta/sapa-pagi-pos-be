@@ -47,6 +47,13 @@ export class OrdersController {
     return this.ordersService.findAll(user, query);
   }
 
+  @Get('pending/count')
+  @Roles(UserRole.ADMIN, UserRole.CASHIER)
+  @ApiOperation({ summary: 'Count current pending orders' })
+  countPending(@CurrentUser() user: JwtUser) {
+    return this.ordersService.countPending(user);
+  }
+
   @Get(':id')
   @Roles(UserRole.ADMIN, UserRole.CASHIER)
   @ApiOperation({ summary: 'Get order by id' })

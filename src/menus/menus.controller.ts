@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -23,6 +24,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { CreateMenuDto } from './dto/create-menu.dto';
+import { FindMenusQueryDto } from './dto/find-menus-query.dto';
 import { UpdateMenuDto } from './dto/update-menu.dto';
 import { MenusService } from './menus.service';
 
@@ -36,8 +38,8 @@ export class MenusController {
   @Get()
   @Roles(UserRole.ADMIN, UserRole.CASHIER)
   @ApiOperation({ summary: 'List menus' })
-  findAll() {
-    return this.menusService.findAll();
+  findAll(@Query() query: FindMenusQueryDto) {
+    return this.menusService.findAll(query);
   }
 
   @Get(':id')

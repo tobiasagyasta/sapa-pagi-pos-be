@@ -48,16 +48,38 @@ describe('OrdersService writes', () => {
     execute: jest.fn(),
   };
   const findOne = jest.fn();
+  const count = jest.fn();
   const service = new OrdersService(
     { query } as unknown as DataSource,
     {
       metadata: { columns: [] },
       createQueryBuilder: () => builder,
       findOne,
+      count,
     } as unknown as Repository<Order>,
   );
 
   beforeEach(() => jest.clearAllMocks());
+
+  it.each([UserRole.ADMIN, UserRole.CASHIER])(
+    'counts pending orders without loading them for %s',
+    async (role) => {
+      count.mockResolvedValue(3);
+      const result = await service.countPending({ ...cashier, role });
+
+      expect(count).toHaveBeenCalledWith({
+        where: {
+          status: OrderStatus.PENDING,
+          ...(role === UserRole.ADMIN ? {} : { cashierId: cashier.id }),
+        },
+      });
+      expect(result).toEqual({
+        message: 'Pending orders counted',
+        data: { count: 3 },
+      });
+      expect(findOne).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([UserRole.ADMIN, UserRole.CASHIER])(
     'updates only pending orders in one statement for %s',
